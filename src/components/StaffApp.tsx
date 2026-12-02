@@ -12,7 +12,6 @@ import {
 } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import {
-  AlertTriangle,
   ArrowLeft,
   Bell,
   Briefcase,
@@ -1487,13 +1486,6 @@ export const StaffApp: React.FC<StaffAppProps> = ({
             >
               {t(lang, 'checkIn')}
             </button>
-          </div>
-        )}
-
-        {isCheckedIn && geofenceStatus && !geofenceStatus.insideSite && org.geofences.length > 0 && (
-          <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 p-3.5 flex items-center gap-2.5 text-xs sm:text-sm text-amber-900 dark:text-amber-100">
-            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
-            <span>{t(lang, 'geofenceWarnOutside')}</span>
           </div>
         )}
 

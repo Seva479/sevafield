@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarRange,
+  CloudUpload,
   Download,
   FileDown,
   FileSpreadsheet,
@@ -49,6 +50,7 @@ interface ReportExportPanelProps {
   initialComponent?: ReportComponent;
   initialStaffId?: string;
   onDownloaded?: (msg: string) => void;
+  onOpenDriveBackup?: () => void;
 }
 
 export const ReportExportPanel: React.FC<ReportExportPanelProps> = ({
@@ -66,6 +68,7 @@ export const ReportExportPanel: React.FC<ReportExportPanelProps> = ({
   initialComponent,
   initialStaffId,
   onDownloaded,
+  onOpenDriveBackup,
 }) => {
   const initialRange = useMemo(() => resolveDurationPreset('this_month'), []);
   const [component, setComponent] = useState<ReportComponent>(initialComponent || 'all');
@@ -338,6 +341,16 @@ export const ReportExportPanel: React.FC<ReportExportPanelProps> = ({
             <Download className="w-3.5 h-3.5" />
             <span>CSV</span>
           </button>
+          {mode === 'admin' && onOpenDriveBackup && (
+            <button
+              type="button"
+              onClick={onOpenDriveBackup}
+              className="col-span-2 sm:col-span-1 min-h-[42px] px-3.5 rounded-xl bg-[#0F766E] hover:bg-[#0D5C4B] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+            >
+              <CloudUpload className="w-4 h-4" />
+              <span>{lang === 'mr' ? 'Google Drive सेव्ह' : 'Save to Drive'}</span>
+            </button>
+          )}
         </div>
       </div>
 

@@ -571,12 +571,11 @@ function sanitizeSheetName(name: string, used: Set<string>): string {
   return candidate;
 }
 
-export function downloadExcelReport(params: {
-  filename: string;
+export function generateExcelReportBlob(params: {
   meta: ExportContextMeta;
   report: BuiltReport;
   separateSections?: { component: SeparateReportComponent; report: BuiltReport }[];
-}): void {
+}): Blob {
   const wb = XLSX.utils.book_new();
   const usedNames = new Set<string>();
 
@@ -607,9 +606,18 @@ export function downloadExcelReport(params: {
   }
 
   const wbArray = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-  const blob = new Blob([wbArray], {
+  return new Blob([wbArray], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
+}
+
+export function downloadExcelReport(params: {
+  filename: string;
+  meta: ExportContextMeta;
+  report: BuiltReport;
+  separateSections?: { component: SeparateReportComponent; report: BuiltReport }[];
+}): void {
+  const blob = generateExcelReportBlob(params);
   triggerBlobDownload(params.filename, blob);
 }
 
@@ -709,12 +717,11 @@ function buildDocxTable(report: BuiltReport): Table {
   });
 }
 
-export async function downloadWordReport(params: {
-  filename: string;
+export async function generateWordReportBlob(params: {
   meta: ExportContextMeta;
   report: BuiltReport;
   separateSections?: { component: SeparateReportComponent; report: BuiltReport }[];
-}): Promise<void> {
+}): Promise<Blob> {
   const children: (Paragraph | Table)[] = [
     new Paragraph({
       heading: HeadingLevel.HEADING_1,
@@ -808,7 +815,16 @@ export async function downloadWordReport(params: {
     ],
   });
 
-  const blob = await Packer.toBlob(doc);
+  return Packer.toBlob(doc);
+}
+
+export async function downloadWordReport(params: {
+  filename: string;
+  meta: ExportContextMeta;
+  report: BuiltReport;
+  separateSections?: { component: SeparateReportComponent; report: BuiltReport }[];
+}): Promise<void> {
+  const blob = await generateWordReportBlob(params);
   triggerBlobDownload(params.filename, blob);
 }
 
@@ -817,12 +833,11 @@ export async function downloadWordReport(params: {
  * ensuring Marathi / Hindi / all 14 Indian scripts render cleanly with zero broken glyphs
  * and download reliably inside iframes & mobile browsers.
  */
-export function downloadPdfReport(params: {
-  filename: string;
+export function generatePdfReportBlob(params: {
   meta: ExportContextMeta;
   report: BuiltReport;
   separateSections?: { component: SeparateReportComponent; report: BuiltReport }[];
-}): void {
+}): Blob {
   const PAGE_W = 1122; // ~A4 landscape at 96dpi
   const PAGE_H = 794;
   const MARGIN = 36;
@@ -1032,6 +1047,15 @@ export function downloadPdfReport(params: {
     pdf.addImage(imgData, 'PNG', 0, 0, pdfW, pdfH, undefined, 'FAST');
   });
 
-  const pdfBlob = pdf.output('blob');
+  return pdf.output('blob');
+}
+
+export function downloadPdfReport(params: {
+  filename: string;
+  meta: ExportContextMeta;
+  report: BuiltReport;
+  separateSections?: { component: SeparateReportComponent; report: BuiltReport }[];
+}): void {
+  const pdfBlob = generatePdfReportBlob(params);
   triggerBlobDownload(params.filename, pdfBlob);
 }

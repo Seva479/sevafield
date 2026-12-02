@@ -97,10 +97,9 @@ export function resolveOrgMasterData(orgId: string, docData?: Partial<OrgMasterD
     tasks:
       docData?.tasks && docData.tasks.length > 0 ? docData.tasks : [...DEFAULT_PREDEFINED_TASKS],
     extraAgents: docData?.extraAgents ? [...docData.extraAgents] : [],
-    transportFacilities:
-      docData?.transportFacilities && docData.transportFacilities.length > 0
-        ? docData.transportFacilities
-        : DEFAULT_TRANSPORT_FACILITIES.map((f) => ({ ...f })),
+    transportFacilities: Array.isArray(docData?.transportFacilities)
+      ? docData.transportFacilities
+      : DEFAULT_TRANSPORT_FACILITIES.map((f) => ({ ...f })),
     updatedAt: docData?.updatedAt,
   };
 }

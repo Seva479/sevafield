@@ -172,8 +172,11 @@ export const TravelManagementModule: React.FC<TravelManagementModuleProps> = ({
   const [bookingSearch, setBookingSearch] = useState('');
   const [bookingPage, setBookingPage] = useState(1);
 
-  // Add new facility modal (Supervisor only)
+  // Add / Edit / Delete facility state (Admin / Supervisor)
   const [showAddFacilityModal, setShowAddFacilityModal] = useState(false);
+  const [editingFacility, setEditingFacility] = useState<TransportFacilityItem | null>(null);
+  const [deletingFacility, setDeletingFacility] = useState<TransportFacilityItem | null>(null);
+  const [facilityBusy, setFacilityBusy] = useState(false);
   const [fName, setFName] = useState('');
   const [fType, setFType] = useState<TransportFacilityItem['type']>('cab');
   const [fVehicleNo, setFVehicleNo] = useState('');
@@ -549,28 +552,97 @@ export const TravelManagementModule: React.FC<TravelManagementModuleProps> = ({
     onToast(`${fac.name} status set to ${nextAvail}.`);
   };
 
-  const handleAddFacility = async (e: React.FormEvent) => {
+  const openFacilityModal = (fac?: TransportFacilityItem) => {
+    if (fac) {
+      setEditingFacility(fac);
+      setFName(fac.name);
+      setFType(fac.type);
+      setFVehicleNo(fac.vehicleNo);
+      setFDriverName(fac.driverName);
+      setFDriverPhone(fac.driverPhone || '');
+      setFAvail(fac.availability);
+    } else {
+      setEditingFacility(null);
+      setFName('');
+      setFType('cab');
+      setFVehicleNo('');
+      setFDriverName('');
+      setFDriverPhone('');
+      setFAvail('available');
+    }
+    setShowAddFacilityModal(true);
+  };
+
+  const handleSaveFacility = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onSaveMasterData || !fName.trim()) return;
-    const item: TransportFacilityItem = {
-      id: generateDocId('fac'),
-      name: fName.trim(),
-      type: fType,
-      vehicleNo: fVehicleNo.trim() || 'TBD',
-      driverName: fDriverName.trim() || 'Transport Desk',
-      driverPhone: fDriverPhone.trim(),
-      availability: fAvail,
-    };
-    await onSaveMasterData({
-      ...masterData,
-      transportFacilities: [...masterData.transportFacilities, item],
-    });
-    setFName('');
-    setFVehicleNo('');
-    setFDriverName('');
-    setFDriverPhone('');
-    setShowAddFacilityModal(false);
-    onToast(`Added transport facility "${item.name}".`);
+    if (!onSaveMasterData || !fName.trim() || facilityBusy) return;
+    setFacilityBusy(true);
+    try {
+      if (editingFacility) {
+        const updated: TransportFacilityItem = {
+          ...editingFacility,
+          name: fName.trim(),
+          type: fType,
+          vehicleNo: fVehicleNo.trim() || 'TBD',
+          driverName: fDriverName.trim() || 'Transport Desk',
+          driverPhone: fDriverPhone.trim(),
+          availability: fAvail,
+        };
+        const nextFacilities = masterData.transportFacilities.map((f) =>
+          f.id === editingFacility.id ? updated : f
+        );
+        await onSaveMasterData({
+          ...masterData,
+          transportFacilities: nextFacilities,
+        });
+        setShowAddFacilityModal(false);
+        setEditingFacility(null);
+        onToast(`Updated transport facility "${updated.name}".`);
+      } else {
+        const item: TransportFacilityItem = {
+          id: generateDocId('fac'),
+          name: fName.trim(),
+          type: fType,
+          vehicleNo: fVehicleNo.trim() || 'TBD',
+          driverName: fDriverName.trim() || 'Transport Desk',
+          driverPhone: fDriverPhone.trim(),
+          availability: fAvail,
+        };
+        await onSaveMasterData({
+          ...masterData,
+          transportFacilities: [...masterData.transportFacilities, item],
+        });
+        setShowAddFacilityModal(false);
+        onToast(`Added transport facility "${item.name}".`);
+      }
+      setFName('');
+      setFVehicleNo('');
+      setFDriverName('');
+      setFDriverPhone('');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to save transport facility.');
+    } finally {
+      setFacilityBusy(false);
+    }
+  };
+
+  const handleConfirmDeleteFacility = async () => {
+    if (!onSaveMasterData || !deletingFacility || facilityBusy) return;
+    const target = deletingFacility;
+    setFacilityBusy(true);
+    try {
+      const nextFacilities = masterData.transportFacilities.filter((f) => f.id !== target.id);
+      await onSaveMasterData({
+        ...masterData,
+        transportFacilities: nextFacilities,
+      });
+      setDeletingFacility(null);
+      onToast(`Deleted transport facility "${target.name}".`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to delete transport facility.');
+    } finally {
+      setFacilityBusy(false);
+    }
   };
 
   // ========== EXPORTS ==========
@@ -1200,7 +1272,7 @@ export const TravelManagementModule: React.FC<TravelManagementModuleProps> = ({
                 {isSupervisorView && onSaveMasterData && (
                   <button
                     type="button"
-                    onClick={() => setShowAddFacilityModal(true)}
+                    onClick={() => openFacilityModal()}
                     className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -1218,48 +1290,86 @@ export const TravelManagementModule: React.FC<TravelManagementModuleProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {masterData.transportFacilities.map((fac) => (
-                <div
-                  key={fac.id}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 flex flex-col justify-between gap-3 bg-slate-50/50 dark:bg-slate-950/40"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="font-semibold text-sm text-slate-900 dark:text-slate-100">{fac.name}</div>
-                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase shrink-0 ${STATUS_BADGE[fac.availability]}`}>
-                        {fac.availability}
-                      </span>
+            {masterData.transportFacilities.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center space-y-2">
+                <div className="text-xs text-slate-500">No transport facilities listed yet.</div>
+                {isSupervisorView && onSaveMasterData && (
+                  <button
+                    type="button"
+                    onClick={() => openFacilityModal()}
+                    className="min-h-[36px] px-3.5 rounded-xl bg-[#0F766E] hover:bg-[#0D5C4B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add First Facility</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {masterData.transportFacilities.map((fac) => (
+                  <div
+                    key={fac.id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 flex flex-col justify-between gap-3 bg-slate-50/50 dark:bg-slate-950/40"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="font-semibold text-sm text-slate-900 dark:text-slate-100">{fac.name}</div>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase shrink-0 ${STATUS_BADGE[fac.availability]}`}>
+                          {fac.availability}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {formatTransportMode(fac.type)} · <span className="font-mono">{fac.vehicleNo}</span>
+                      </div>
+                      <div className="text-xs text-slate-600 dark:text-slate-300">
+                        Driver/Desk: <strong>{fac.driverName}</strong>
+                        {fac.driverPhone ? ` (${fac.driverPhone})` : ''}
+                      </div>
                     </div>
-                    <div className="text-xs text-slate-500">
-                      {formatTransportMode(fac.type)} · <span className="font-mono">{fac.vehicleNo}</span>
-                    </div>
-                    <div className="text-xs text-slate-600 dark:text-slate-300">
-                      Driver/Desk: <strong>{fac.driverName}</strong>
-                      {fac.driverPhone ? ` (${fac.driverPhone})` : ''}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openBookingModal(undefined, fac)}
-                      className="flex-1 min-h-[34px] rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Book Now
-                    </button>
-                    {isSupervisorView && onSaveMasterData && (
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => void handleToggleFacilityStatus(fac)}
-                        className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-semibold cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                        onClick={() => openBookingModal(undefined, fac)}
+                        className="flex-1 min-w-[92px] min-h-[34px] rounded-lg bg-[#0F766E] hover:bg-[#0D5C4B] text-white text-xs font-semibold cursor-pointer"
                       >
-                        Toggle Status
+                        Book Now
                       </button>
-                    )}
+                      {isSupervisorView && onSaveMasterData && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleFacilityStatus(fac)}
+                            className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-semibold cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                            title="Cycle Availability Status"
+                          >
+                            Status
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openFacilityModal(fac)}
+                            className="min-h-[34px] px-2.5 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/50 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            title="Edit Facility"
+                            aria-label={`Edit ${fac.name}`}
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingFacility(fac)}
+                            className="min-h-[34px] px-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-[11px] font-semibold inline-flex items-center justify-center cursor-pointer"
+                            title="Delete Facility"
+                            aria-label={`Delete ${fac.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Booking History Table */}
@@ -1867,16 +1977,25 @@ export const TravelManagementModule: React.FC<TravelManagementModuleProps> = ({
         </div>
       )}
 
-      {/* ==================== MODAL: ADD TRANSPORT FACILITY (ADMIN) ==================== */}
+      {/* ==================== MODAL: ADD / EDIT TRANSPORT FACILITY (ADMIN) ==================== */}
       {showAddFacilityModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
           <form
-            onSubmit={(e) => void handleAddFacility(e)}
+            onSubmit={(e) => void handleSaveFacility(e)}
             className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold">Add Transport Facility</h3>
-              <button type="button" onClick={() => setShowAddFacilityModal(false)} className="p-1.5 cursor-pointer">
+              <h3 className="text-base font-bold">
+                {editingFacility ? 'Edit Transport Facility' : 'Add Transport Facility'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddFacilityModal(false);
+                  setEditingFacility(null);
+                }}
+                className="p-1.5 cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1956,20 +2075,71 @@ export const TravelManagementModule: React.FC<TravelManagementModuleProps> = ({
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setShowAddFacilityModal(false)}
+                onClick={() => {
+                  setShowAddFacilityModal(false);
+                  setEditingFacility(null);
+                }}
                 className="flex-1 min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="flex-1 min-h-[40px] rounded-xl bg-[#0F2922] text-white text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1"
+                disabled={facilityBusy}
+                className="flex-1 min-h-[40px] rounded-xl bg-[#0F766E] hover:bg-[#0D5C4B] text-white text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1 disabled:opacity-60"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Add Facility</span>
+                <span>{facilityBusy ? 'Saving...' : editingFacility ? 'Update Facility' : 'Add Facility'}</span>
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: CONFIRM DELETE TRANSPORT FACILITY ==================== */}
+      {deletingFacility && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                Delete Transport Facility?
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeletingFacility(null)}
+                className="p-1.5 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 text-xs space-y-1">
+              <div className="font-bold text-slate-900 dark:text-slate-100">{deletingFacility.name}</div>
+              <div className="text-slate-600 dark:text-slate-300">
+                {formatTransportMode(deletingFacility.type)} · <span className="font-mono">{deletingFacility.vehicleNo}</span>
+              </div>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              This will permanently remove this transport facility from your organization list.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDeletingFacility(null)}
+                className="flex-1 min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={facilityBusy}
+                onClick={() => void handleConfirmDeleteFacility()}
+                className="flex-1 min-h-[40px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{facilityBusy ? 'Deleting...' : 'Confirm Delete'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

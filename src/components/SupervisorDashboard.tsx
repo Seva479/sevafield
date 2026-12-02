@@ -39,6 +39,7 @@ import {
   FileText,
   FolderKanban,
   GitBranch,
+  HardDrive,
   History,
   KeyRound,
   Layers,
@@ -139,6 +140,7 @@ import { AppQrShareModal } from './AppQrShareModal';
 import { AppPublishGuideModal } from './AppPublishGuideModal';
 import { StaffIdCardModal } from './StaffIdCardModal';
 import { IconLauncherGrid, LauncherTabBar, LauncherTileItem } from './IconLauncherGrid';
+import { GoogleDriveBackupPanel } from './GoogleDriveBackupPanel';
 import { blobToCompactDataUrl, resizeBrandingImage } from '../lib/watermark';
 
 type SupSection =
@@ -156,7 +158,8 @@ type SupSection =
   | 'reports_detail'
   | 'payroll'
   | 'vehicles'
-  | 'settings';
+  | 'settings'
+  | 'google_drive';
 
 interface SupervisorDashboardProps {
   profile: UserProfile;
@@ -1513,6 +1516,15 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
       group: 'Finance & Admin',
       items: [
         { id: 'reports', label: t(lang, 'reports'), icon: FileSpreadsheet },
+        ...(isAdminRole
+          ? [
+              {
+                id: 'google_drive' as SupSection,
+                label: lang === 'mr' ? 'Google Drive बॅकअप' : 'Google Drive Backup',
+                icon: HardDrive,
+              },
+            ]
+          : []),
         { id: 'payroll', label: t(lang, 'payroll'), icon: Wallet },
         { id: 'vehicles', label: t(lang, 'vehicles'), icon: Car },
         { id: 'settings', label: t(lang, 'orgSettings'), icon: Building2 },
@@ -1525,7 +1537,13 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   const activeSupTopGroup = useMemo(() => {
     if (section === 'reports' || section === 'reports_detail') return 'reports';
     if (section === 'map_view') return 'map_view';
-    if (section === 'admin_menu' || section === 'settings' || section === 'payroll' || section === 'team') {
+    if (
+      section === 'admin_menu' ||
+      section === 'settings' ||
+      section === 'payroll' ||
+      section === 'team' ||
+      section === 'google_drive'
+    ) {
       return 'admin_menu';
     }
     return 'overview';
@@ -1635,6 +1653,14 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
     },
     ...(isAdminRole
       ? [
+          {
+            id: 'sup_google_drive',
+            label: lang === 'mr' ? 'Google Drive बॅकअप' : 'Google Drive Backup',
+            sublabel: 'Excel / JSON / PDF',
+            icon: HardDrive,
+            accent: 'blue' as const,
+            onClick: () => setSection('google_drive'),
+          },
           {
             id: 'sup_app_qr',
             label: t(lang, 'openAppQr'),
@@ -1752,6 +1778,14 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
     },
     ...(isAdminRole
       ? [
+          {
+            id: 'sa_google_drive',
+            label: lang === 'mr' ? 'Google Drive बॅकअप' : 'Google Drive Backup',
+            sublabel: 'Save to Admin Drive',
+            icon: HardDrive,
+            accent: 'blue' as const,
+            onClick: () => setSection('google_drive'),
+          },
           {
             id: 'sa_qr',
             label: t(lang, 'openAppQr'),
@@ -3466,6 +3500,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
               initialComponent={selectedReportComp}
               initialStaffId={selectedReportStaffId}
               onDownloaded={showToastMsg}
+              onOpenDriveBackup={isAdminRole ? () => setSection('google_drive') : undefined}
             />
           )}
 
@@ -3512,6 +3547,28 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
               workflowActivities={workflowActivities}
               masterData={orgMasterData}
               onSaveMasterData={handleSaveMasterData}
+              onToast={showToastMsg}
+            />
+          )}
+
+          {/* ADMIN GOOGLE DRIVE BACKUP & SAVE MODULE */}
+          {section === 'google_drive' && isAdminRole && (
+            <GoogleDriveBackupPanel
+              org={org}
+              profile={profile}
+              lang={lang}
+              staffList={team}
+              attendance={attendance}
+              activities={activities}
+              tasks={tasks}
+              leaves={leaves}
+              vehicles={vehicleLogs}
+              locations={pings}
+              travelRequests={travelRequests}
+              transportBookings={transportBookings}
+              projects={projects}
+              workflowActivities={workflowActivities}
+              auditLogs={auditLogs}
               onToast={showToastMsg}
             />
           )}
