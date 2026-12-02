@@ -50,7 +50,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/firebase-messaging-sw\.js$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/firebase-messaging-sw\.js$/, /^\/\.well-known\//],
           ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^ngo$/, /^site$/],
           runtimeCaching: [
             {

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.workers.seva_ecology.sevafield.twa",
+      "sha256_cert_fingerprints": [
+        "6F:ED:16:1B:6F:31:64:9C:E2:04:92:A3:E0:29:18:24:C9:7F:9B:16:1C:BC:A5:1F:43:9A:71:06:67:67:59:CC"
+      ]
+    }
+  }
+]
