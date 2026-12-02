@@ -1,0 +1,476 @@
+{
+  "entities": {
+    "Organization": {
+      "title": "Organization",
+      "description": "Multi-tenant NGO workspace configuration including branding, daily honorarium rates, leave policy, and geo-fenced project centers.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "code": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[A-Z0-9_-]+$" },
+        "tagline": { "type": "string", "maxLength": 180 },
+        "logoUrl": { "type": "string", "maxLength": 800 },
+        "coverPhotoUrl": { "type": "string", "maxLength": 800 },
+        "coordinatorEmail": { "type": "string", "maxLength": 160 },
+        "dailyRate": { "type": "number" },
+        "overtimeRate": { "type": "number" },
+        "lateGraceMinutes": { "type": "number" },
+        "leavePolicy": { "type": "object" },
+        "geofences": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "dailyRate", "leavePolicy", "createdBy", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public operational profile of a staff member, reporting officer, or org admin within an organization.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["staff", "supervisor", "admin"] },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportingTo": { "type": "string", "maxLength": 128 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "photoUrl": { "type": "string", "maxLength": 150000 },
+        "shiftLabel": { "type": "string", "maxLength": 60 },
+        "dailyRate": { "type": "number" },
+        "sessionVersion": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "role", "orgId", "sessionVersion", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record for a user (email, phone, address).",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 300 },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "orgId", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "GPS-stamped check-in or check-out attendance entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["check_in", "check_out"] },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "clientTimeIso": { "type": "string", "maxLength": 64 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "address": { "type": "string", "maxLength": 300 },
+        "siteId": { "type": "string", "maxLength": 128 },
+        "siteName": { "type": "string", "maxLength": 120 },
+        "method": { "type": "string", "enum": ["gps", "qr", "offline_sync"] }
+      },
+      "required": ["userId", "userName", "orgId", "type", "timestamp", "lat", "lng", "method"]
+    },
+    "LocationPing": {
+      "title": "LocationPing",
+      "description": "Hourly foreground GPS ping or SOS emergency location ping.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "idle", "sos"] },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "clientTimeIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["userId", "userName", "orgId", "lat", "lng", "status", "timestamp"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Field activity progress log with watermarked photo URLs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "progress": { "type": "number" },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "completed"] },
+        "photoUrls": { "type": "array" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "orgId", "title", "progress", "status", "photoUrls", "timestamp", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Task assigned by Reporting Officer to field staff.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedTo": { "type": "array" },
+        "assignedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "completed"] },
+        "remarks": { "type": "string", "maxLength": 1000 },
+        "photoUrls": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "assignedTo", "assignedBy", "assignedByName", "title", "dueDate", "priority", "status", "photoUrls", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Discussion comment on a task or leave request.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "userRole": { "type": "string", "enum": ["staff", "supervisor", "admin"] },
+        "participants": { "type": "array" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "userId", "userName", "userRole", "participants", "text", "createdAt"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Staff leave request with supervisor approval workflow.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["sick", "casual", "earned"] },
+        "fromDate": { "type": "string", "maxLength": 20 },
+        "toDate": { "type": "string", "maxLength": 20 },
+        "daysCount": { "type": "number" },
+        "reason": { "type": "string", "minLength": 2, "maxLength": 800 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approverRemarks": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "orgId", "type", "fromDate", "toDate", "daysCount", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "LeaveBalance": {
+      "title": "LeaveBalance",
+      "description": "Leave quota balance per user inside an organization.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sick": { "type": "number" },
+        "casual": { "type": "number" },
+        "earned": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "orgId", "sick", "casual", "earned", "updatedAt"]
+    },
+    "VehicleLog": {
+      "title": "VehicleLog",
+      "description": "Field vehicle odometer, fuel cost, and trip logbook entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20 },
+        "vehicleNo": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "driverName": { "type": "string", "maxLength": 100 },
+        "destination": { "type": "string", "maxLength": 160 },
+        "startOdo": { "type": "number" },
+        "endOdo": { "type": "number" },
+        "gpsDistanceKm": { "type": "number" },
+        "purpose": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "fuelCost": { "type": "number" },
+        "nextServiceOdo": { "type": "number" },
+        "maintenanceNotes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "orgId", "date", "vehicleNo", "startOdo", "endOdo", "purpose", "fuelCost", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Real-time alert delivered to reporting officers or staff.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["attendance", "location", "task", "leave", "activity", "sos", "travel"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "read": { "type": "boolean" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "targetUserId", "senderId", "senderName", "type", "title", "message", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit trail of state changes in the organization.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "actorId", "actorName", "action", "entityType", "entityId", "summary", "timestamp"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Push notification registration token per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "token": { "type": "string", "minLength": 10, "maxLength": 512 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "orgId", "token", "updatedAt"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "Pre-provisioned staff or coordinator invitation keyed by encoded email with custom per-day salary.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportingTo": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["staff", "supervisor"] },
+        "designation": { "type": "string", "maxLength": 80 },
+        "shiftLabel": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "dailyRate": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "orgId", "reportingTo", "role", "dailyRate", "createdBy", "createdAt"]
+    },
+    "TravelRequest": {
+      "title": "TravelRequest",
+      "description": "Out-of-field or metro city travel approval request and travel log entry.",
+      "type": "object",
+      "properties": {
+        "travelCode": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "employeeCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportingTo": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "destinationType": { "type": "string", "enum": ["out_of_field", "other_metro_city"] },
+        "destination": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "purpose": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "transportMode": { "type": "string", "enum": ["official_vehicle", "cab", "bus", "train", "flight", "two_wheeler"] },
+        "approverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "approverName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isOutstation": { "type": "boolean" },
+        "approverRemarks": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["travelCode", "userId", "userName", "employeeCode", "orgId", "reportingTo", "destinationType", "destination", "startDate", "endDate", "purpose", "transportMode", "approverId", "approverName", "status", "isOutstation", "createdAt", "updatedAt"]
+    },
+    "TransportBooking": {
+      "title": "TransportBooking",
+      "description": "Transport facility booking record with vehicle and driver assignment.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportingTo": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "facilityType": { "type": "string", "enum": ["cab", "bus", "train", "flight", "official_vehicle"] },
+        "travelDate": { "type": "string", "maxLength": 20 },
+        "route": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "purpose": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "vehicleAssigned": { "type": "string", "maxLength": 100 },
+        "driverName": { "type": "string", "maxLength": 100 },
+        "driverPhone": { "type": "string", "maxLength": 30 },
+        "availabilityStatus": { "type": "string", "enum": ["available", "booked", "in_use", "maintenance"] },
+        "bookingStatus": { "type": "string", "enum": ["pending", "confirmed", "completed", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "reportingTo", "userId", "userName", "facilityType", "travelDate", "route", "purpose", "vehicleAssigned", "driverName", "availabilityStatus", "bookingStatus", "createdAt", "updatedAt"]
+    },
+    "ProjectRecord": {
+      "title": "ProjectRecord",
+      "description": "Organization project for project-wise activity design and tracking.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportingTo": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["planning", "active", "on_hold", "completed"] },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "assignedAgentIds": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "reportingTo", "name", "code", "status", "assignedAgentIds", "createdBy", "createdAt", "updatedAt"]
+    },
+    "WorkflowActivity": {
+      "title": "WorkflowActivity",
+      "description": "Structured 5-step activity workflow capturing Work, Output, Outcome, and Measurable Metrics.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportingTo": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "activityType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "otherActivity": { "type": "string", "maxLength": 120 },
+        "taskName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "activityTitle": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "agentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "workDescription": { "type": "string", "maxLength": 1500 },
+        "output": { "type": "string", "maxLength": 1000 },
+        "outcome": { "type": "string", "maxLength": 1000 },
+        "measurableMetrics": { "type": "string", "maxLength": 600 },
+        "workflowStep": { "type": "number" },
+        "status": { "type": "string", "enum": ["assigned", "in_progress", "output_ready", "outcome_measured", "reported"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "reportingTo", "projectId", "projectName", "activityType", "taskName", "activityTitle", "agentId", "agentName", "workDescription", "output", "outcome", "measurableMetrics", "workflowStep", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "OrgMasterData": {
+      "title": "OrgMasterData",
+      "description": "Organization master dropdown lists for activity types, custom activities, tasks, agents, and transport facilities.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activityTypes": { "type": "array" },
+        "otherActivities": { "type": "array" },
+        "tasks": { "type": "array" },
+        "extraAgents": { "type": "array" },
+        "transportFacilities": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "activityTypes", "otherActivities", "tasks", "extraAgents", "transportFacilities", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Multi-tenant organization settings, daily wage rate, leave policy, and geo-fenced sites."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public operational user profile within an organization (no PII)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private PII record (email, phone, address) isolated from general org reads."
+    },
+    "/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Staff GPS/QR check-in and check-out attendance logs."
+    },
+    "/locationPings/{pingId}": {
+      "schema": { "$ref": "#/entities/LocationPing" },
+      "description": "Hourly foreground GPS pings and SOS alerts."
+    },
+    "/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Field activity progress updates with watermarked photos."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Assigned tasks with status, remarks, and photo attachments."
+    },
+    "/tasks/{taskId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "In-app chat comments on a task."
+    },
+    "/leaves/{leaveId}": {
+      "schema": { "$ref": "#/entities/LeaveRequest" },
+      "description": "Staff leave applications and supervisor approvals."
+    },
+    "/leaves/{leaveId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "In-app chat comments on a leave request."
+    },
+    "/leaveBalances/{userId}": {
+      "schema": { "$ref": "#/entities/LeaveBalance" },
+      "description": "Sick, casual, and earned leave balance per user."
+    },
+    "/vehicleLogs/{logId}": {
+      "schema": { "$ref": "#/entities/VehicleLog" },
+      "description": "Vehicle odometer, GPS trip distance, and fuel cost logbook."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Notifications sent to reporting officers or staff."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only audit log of operations within an organization."
+    },
+    "/fcmTokens/{userId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "Firebase Cloud Messaging device tokens."
+    },
+    "/staffInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "Pre-provisioned email invitations with per-staff daily salary for instant Google Sign-In onboarding."
+    },
+    "/travelRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/TravelRequest" },
+      "description": "Travel approval requests and outstation travel logs."
+    },
+    "/transportBookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/TransportBooking" },
+      "description": "Transport facility bookings with assigned vehicle and driver details."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectRecord" },
+      "description": "Projects for project-wise activity design and tracking."
+    },
+    "/workflowActivities/{workflowId}": {
+      "schema": { "$ref": "#/entities/WorkflowActivity" },
+      "description": "5-step structured activity workflows capturing Work, Output, Outcome, and Measurable Metrics."
+    },
+    "/orgMasterData/{orgId}": {
+      "schema": { "$ref": "#/entities/OrgMasterData" },
+      "description": "Organization master dropdown lists and transport fleet registry."
+    }
+  }
+}

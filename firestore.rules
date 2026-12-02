@@ -1,0 +1,1049 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Primitives
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'seva.ecology@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function userExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function orgExists(orgId) {
+      return isValidId(orgId) && exists(/databases/$(database)/documents/organizations/$(orgId));
+    }
+
+    function isSameOrg(orgId) {
+      return isSignedIn() && userExists() && userDoc().data.orgId == orgId;
+    }
+
+    function isOrgSupervisor(orgId) {
+      return isSameOrg(orgId) && (userDoc().data.role == 'supervisor' || userDoc().data.role == 'admin');
+    }
+
+    function isValidUrlList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (
+        arr.size() == 0 || (arr[0] is string && arr[0].size() <= 280000)
+      );
+    }
+
+    function isValidIdList(arr, maxLen) {
+      return arr is list && arr.size() >= 1 && arr.size() <= maxLen &&
+        arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 128;
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['name', 'code', 'dailyRate', 'leavePolicy', 'geofences', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'code', 'tagline', 'logoUrl', 'coverPhotoUrl', 'coordinatorEmail', 'dailyRate', 'overtimeRate', 'lateGraceMinutes', 'leavePolicy', 'geofences', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.code is string && data.code.size() >= 3 && data.code.size() <= 24 && data.code.matches('^[A-Z0-9_\\-]+$') &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 180)) &&
+        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 150000)) &&
+        (!('coverPhotoUrl' in data) || (data.coverPhotoUrl is string && data.coverPhotoUrl.size() <= 350000)) &&
+        (!('coordinatorEmail' in data) || (data.coordinatorEmail is string && data.coordinatorEmail.size() <= 160)) &&
+        data.dailyRate is number && data.dailyRate >= 0 && data.dailyRate <= 100000 &&
+        (!('overtimeRate' in data) || (data.overtimeRate is number && data.overtimeRate >= 0 && data.overtimeRate <= 100000)) &&
+        (!('lateGraceMinutes' in data) || (data.lateGraceMinutes is number && data.lateGraceMinutes >= 0 && data.lateGraceMinutes <= 240)) &&
+        data.leavePolicy is map &&
+        data.leavePolicy.keys().hasAll(['sick', 'casual', 'earned']) &&
+        data.leavePolicy.keys().hasOnly(['sick', 'casual', 'earned']) &&
+        data.leavePolicy.sick is number && data.leavePolicy.sick >= 0 && data.leavePolicy.sick <= 365 &&
+        data.leavePolicy.casual is number && data.leavePolicy.casual >= 0 && data.leavePolicy.casual <= 365 &&
+        data.leavePolicy.earned is number && data.leavePolicy.earned >= 0 && data.leavePolicy.earned <= 365 &&
+        data.geofences is list && data.geofences.size() <= 25 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrgCode(data) {
+      return data.keys().hasAll(['code', 'orgId', 'orgName', 'supervisorId', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'orgId', 'orgName', 'tagline', 'logoUrl', 'coverPhotoUrl', 'coordinatorEmail', 'supervisorId', 'createdBy', 'createdAt']) &&
+        data.code is string && data.code.size() >= 3 && data.code.size() <= 24 && data.code.matches('^[A-Z0-9_\\-]+$') &&
+        isValidId(data.orgId) &&
+        data.orgName is string && data.orgName.size() >= 2 && data.orgName.size() <= 120 &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 180)) &&
+        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 150000)) &&
+        (!('coverPhotoUrl' in data) || (data.coverPhotoUrl is string && data.coverPhotoUrl.size() <= 350000)) &&
+        (!('coordinatorEmail' in data) || (data.coordinatorEmail is string && data.coordinatorEmail.size() <= 160)) &&
+        isValidId(data.supervisorId) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'role', 'orgId', 'reportingTo', 'sessionVersion', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'role', 'orgId', 'reportingTo', 'designation', 'photoUrl', 'shiftLabel', 'dailyRate', 'sessionVersion', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.role in ['staff', 'supervisor', 'admin'] &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        (!('designation' in data) || (data.designation is string && data.designation.size() <= 80)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 150000)) &&
+        (!('shiftLabel' in data) || (data.shiftLabel is string && data.shiftLabel.size() <= 60)) &&
+        (!('dailyRate' in data) || (data.dailyRate is number && data.dailyRate >= 0 && data.dailyRate <= 100000)) &&
+        data.sessionVersion is number && data.sessionVersion >= 1 && data.sessionVersion <= 1000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['email', 'orgId', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'phone', 'address', 'orgId', 'updatedAt']) &&
+        data.email is string && data.email.size() <= 160 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+        isValidId(data.orgId) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll(['userId', 'userName', 'orgId', 'reportingTo', 'type', 'timestamp', 'lat', 'lng', 'method']) &&
+        data.keys().hasOnly(['userId', 'userName', 'orgId', 'reportingTo', 'type', 'timestamp', 'clientTimeIso', 'lat', 'lng', 'accuracy', 'address', 'siteId', 'siteName', 'method']) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        data.type in ['check_in', 'check_out'] &&
+        data.timestamp is timestamp &&
+        (!('clientTimeIso' in data) || (data.clientTimeIso is string && data.clientTimeIso.size() <= 64)) &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        (!('accuracy' in data) || (data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100000)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+        (!('siteId' in data) || (data.siteId is string && data.siteId.size() <= 128)) &&
+        (!('siteName' in data) || (data.siteName is string && data.siteName.size() <= 120)) &&
+        data.method in ['gps', 'qr', 'offline_sync'];
+    }
+
+    function isValidLocationPing(data) {
+      return data.keys().hasAll(['userId', 'userName', 'orgId', 'reportingTo', 'lat', 'lng', 'status', 'timestamp']) &&
+        data.keys().hasOnly(['userId', 'userName', 'orgId', 'reportingTo', 'lat', 'lng', 'accuracy', 'status', 'timestamp', 'clientTimeIso']) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        (!('accuracy' in data) || (data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100000)) &&
+        data.status in ['active', 'idle', 'sos'] &&
+        data.timestamp is timestamp &&
+        (!('clientTimeIso' in data) || (data.clientTimeIso is string && data.clientTimeIso.size() <= 64));
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['userId', 'userName', 'orgId', 'reportingTo', 'title', 'progress', 'status', 'photoUrls', 'timestamp', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'userName', 'orgId', 'reportingTo', 'title', 'description', 'progress', 'status', 'photoUrls', 'lat', 'lng', 'timestamp', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
+        data.progress is number && data.progress >= 0 && data.progress <= 100 &&
+        data.status in ['not_started', 'in_progress', 'completed'] &&
+        isValidUrlList(data.photoUrls, 3) &&
+        (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+        (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+        data.timestamp is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['orgId', 'assignedTo', 'assignedBy', 'assignedByName', 'title', 'dueDate', 'priority', 'status', 'photoUrls', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['orgId', 'assignedTo', 'assignedBy', 'assignedByName', 'title', 'description', 'dueDate', 'priority', 'status', 'remarks', 'photoUrls', 'createdAt', 'updatedAt']) &&
+        isValidId(data.orgId) &&
+        isValidIdList(data.assignedTo, 25) &&
+        isValidId(data.assignedBy) &&
+        data.assignedByName is string && data.assignedByName.size() >= 1 && data.assignedByName.size() <= 100 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        data.dueDate is string && data.dueDate.size() >= 8 && data.dueDate.size() <= 32 &&
+        data.priority in ['low', 'medium', 'high', 'urgent'] &&
+        data.status in ['pending', 'in_progress', 'completed'] &&
+        (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 1000)) &&
+        isValidUrlList(data.photoUrls, 5) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['orgId', 'userId', 'userName', 'userRole', 'participants', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['orgId', 'userId', 'userName', 'userRole', 'participants', 'text', 'createdAt']) &&
+        isValidId(data.orgId) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        data.userRole in ['staff', 'supervisor', 'admin'] &&
+        isValidIdList(data.participants, 30) &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLeave(data) {
+      return data.keys().hasAll(['userId', 'userName', 'orgId', 'reportingTo', 'type', 'fromDate', 'toDate', 'daysCount', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'userName', 'orgId', 'reportingTo', 'type', 'fromDate', 'toDate', 'daysCount', 'reason', 'status', 'approvedBy', 'approverRemarks', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        data.type in ['sick', 'casual', 'earned'] &&
+        data.fromDate is string && data.fromDate.size() >= 8 && data.fromDate.size() <= 20 &&
+        data.toDate is string && data.toDate.size() >= 8 && data.toDate.size() <= 20 &&
+        data.daysCount is number && data.daysCount >= 1 && data.daysCount <= 90 &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 800 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 128)) &&
+        (!('approverRemarks' in data) || (data.approverRemarks is string && data.approverRemarks.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaveBalance(data) {
+      return data.keys().hasAll(['userId', 'orgId', 'reportingTo', 'sick', 'casual', 'earned', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'orgId', 'reportingTo', 'sick', 'casual', 'earned', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        data.sick is number && data.sick >= 0 && data.sick <= 365 &&
+        data.casual is number && data.casual >= 0 && data.casual <= 365 &&
+        data.earned is number && data.earned >= 0 && data.earned <= 365 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicleLog(data) {
+      return data.keys().hasAll(['userId', 'userName', 'orgId', 'reportingTo', 'date', 'vehicleNo', 'startOdo', 'endOdo', 'purpose', 'fuelCost', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'userName', 'orgId', 'reportingTo', 'date', 'vehicleNo', 'driverName', 'destination', 'startOdo', 'endOdo', 'gpsDistanceKm', 'purpose', 'fuelCost', 'nextServiceOdo', 'maintenanceNotes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+        data.vehicleNo is string && data.vehicleNo.size() >= 2 && data.vehicleNo.size() <= 32 &&
+        (!('driverName' in data) || (data.driverName is string && data.driverName.size() <= 100)) &&
+        (!('destination' in data) || (data.destination is string && data.destination.size() <= 160)) &&
+        data.startOdo is number && data.startOdo >= 0 && data.startOdo <= 9999999 &&
+        data.endOdo is number && data.endOdo >= data.startOdo && data.endOdo <= 9999999 &&
+        (!('gpsDistanceKm' in data) || (data.gpsDistanceKm is number && data.gpsDistanceKm >= 0 && data.gpsDistanceKm <= 10000)) &&
+        data.purpose is string && data.purpose.size() >= 2 && data.purpose.size() <= 300 &&
+        data.fuelCost is number && data.fuelCost >= 0 && data.fuelCost <= 500000 &&
+        (!('nextServiceOdo' in data) || (data.nextServiceOdo is number && data.nextServiceOdo >= 0 && data.nextServiceOdo <= 9999999)) &&
+        (!('maintenanceNotes' in data) || (data.maintenanceNotes is string && data.maintenanceNotes.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['orgId', 'targetUserId', 'senderId', 'senderName', 'type', 'title', 'message', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['orgId', 'targetUserId', 'senderId', 'senderName', 'type', 'title', 'message', 'read', 'lat', 'lng', 'createdAt']) &&
+        isValidId(data.orgId) &&
+        isValidId(data.targetUserId) &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+        data.type in ['attendance', 'location', 'task', 'leave', 'activity', 'sos', 'travel'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        data.read is bool &&
+        (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+        (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['orgId', 'reportingTo', 'actorId', 'actorName', 'action', 'entityType', 'entityId', 'summary', 'timestamp']) &&
+        data.keys().hasOnly(['orgId', 'reportingTo', 'actorId', 'actorName', 'action', 'entityType', 'entityId', 'summary', 'timestamp']) &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        isValidId(data.actorId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+        data.entityType is string && data.entityType.size() >= 2 && data.entityType.size() <= 40 &&
+        data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400 &&
+        data.timestamp is timestamp;
+    }
+
+    function isValidFcmToken(data) {
+      return data.keys().hasAll(['userId', 'orgId', 'token', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'orgId', 'token', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        isValidId(data.orgId) &&
+        data.token is string && data.token.size() >= 10 && data.token.size() <= 512 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffInvite(data) {
+      return data.keys().hasAll(['email', 'name', 'orgId', 'reportingTo', 'role', 'dailyRate', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'name', 'orgId', 'reportingTo', 'role', 'designation', 'photoUrl', 'shiftLabel', 'phone', 'dailyRate', 'createdBy', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        data.role in ['staff', 'supervisor'] &&
+        (!('designation' in data) || (data.designation is string && data.designation.size() <= 80)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 150000)) &&
+        (!('shiftLabel' in data) || (data.shiftLabel is string && data.shiftLabel.size() <= 60)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        data.dailyRate is number && data.dailyRate >= 0 && data.dailyRate <= 100000 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTravelRequest(data) {
+      return data.keys().hasAll(['travelCode', 'userId', 'userName', 'employeeCode', 'orgId', 'reportingTo', 'destinationType', 'destination', 'startDate', 'endDate', 'purpose', 'transportMode', 'approverId', 'approverName', 'status', 'isOutstation', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['travelCode', 'userId', 'userName', 'employeeCode', 'orgId', 'reportingTo', 'destinationType', 'destination', 'startDate', 'endDate', 'purpose', 'transportMode', 'approverId', 'approverName', 'status', 'isOutstation', 'approverRemarks', 'createdAt', 'updatedAt']) &&
+        data.travelCode is string && data.travelCode.size() >= 2 && data.travelCode.size() <= 32 &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        data.employeeCode is string && data.employeeCode.size() >= 1 && data.employeeCode.size() <= 40 &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        data.destinationType in ['out_of_field', 'other_metro_city'] &&
+        data.destination is string && data.destination.size() >= 2 && data.destination.size() <= 160 &&
+        data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 20 &&
+        data.endDate is string && data.endDate.size() >= 8 && data.endDate.size() <= 20 &&
+        data.purpose is string && data.purpose.size() >= 2 && data.purpose.size() <= 600 &&
+        data.transportMode in ['official_vehicle', 'cab', 'bus', 'train', 'flight', 'two_wheeler'] &&
+        isValidId(data.approverId) &&
+        data.approverName is string && data.approverName.size() >= 1 && data.approverName.size() <= 100 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.isOutstation is bool &&
+        (!('approverRemarks' in data) || (data.approverRemarks is string && data.approverRemarks.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransportBooking(data) {
+      return data.keys().hasAll(['orgId', 'reportingTo', 'userId', 'userName', 'facilityType', 'travelDate', 'route', 'purpose', 'vehicleAssigned', 'driverName', 'availabilityStatus', 'bookingStatus', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['orgId', 'reportingTo', 'userId', 'userName', 'facilityType', 'travelDate', 'route', 'purpose', 'vehicleAssigned', 'driverName', 'driverPhone', 'availabilityStatus', 'bookingStatus', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        data.facilityType in ['cab', 'bus', 'train', 'flight', 'official_vehicle'] &&
+        data.travelDate is string && data.travelDate.size() >= 8 && data.travelDate.size() <= 20 &&
+        data.route is string && data.route.size() >= 2 && data.route.size() <= 200 &&
+        data.purpose is string && data.purpose.size() >= 2 && data.purpose.size() <= 400 &&
+        data.vehicleAssigned is string && data.vehicleAssigned.size() <= 100 &&
+        data.driverName is string && data.driverName.size() <= 100 &&
+        (!('driverPhone' in data) || (data.driverPhone is string && data.driverPhone.size() <= 30)) &&
+        data.availabilityStatus in ['available', 'booked', 'in_use', 'maintenance'] &&
+        data.bookingStatus in ['pending', 'confirmed', 'completed', 'cancelled'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['orgId', 'reportingTo', 'name', 'code', 'status', 'assignedAgentIds', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['orgId', 'reportingTo', 'name', 'code', 'description', 'status', 'startDate', 'endDate', 'assignedAgentIds', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 140 &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 32 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+        data.status in ['planning', 'active', 'on_hold', 'completed'] &&
+        (!('startDate' in data) || (data.startDate is string && data.startDate.size() <= 20)) &&
+        (!('endDate' in data) || (data.endDate is string && data.endDate.size() <= 20)) &&
+        data.assignedAgentIds is list && data.assignedAgentIds.size() <= 50 &&
+        (data.assignedAgentIds.size() == 0 || data.assignedAgentIds[0] is string) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkflowActivity(data) {
+      return data.keys().hasAll(['orgId', 'reportingTo', 'projectId', 'projectName', 'activityType', 'taskName', 'activityTitle', 'agentId', 'agentName', 'workDescription', 'output', 'outcome', 'measurableMetrics', 'workflowStep', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['orgId', 'reportingTo', 'projectId', 'projectName', 'activityType', 'otherActivity', 'taskName', 'activityTitle', 'agentId', 'agentName', 'workDescription', 'output', 'outcome', 'measurableMetrics', 'workflowStep', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.orgId) &&
+        isValidId(data.reportingTo) &&
+        isValidId(data.projectId) &&
+        data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 140 &&
+        data.activityType is string && data.activityType.size() >= 1 && data.activityType.size() <= 100 &&
+        (!('otherActivity' in data) || (data.otherActivity is string && data.otherActivity.size() <= 120)) &&
+        data.taskName is string && data.taskName.size() >= 1 && data.taskName.size() <= 160 &&
+        data.activityTitle is string && data.activityTitle.size() >= 2 && data.activityTitle.size() <= 160 &&
+        isValidId(data.agentId) &&
+        data.agentName is string && data.agentName.size() >= 1 && data.agentName.size() <= 100 &&
+        data.workDescription is string && data.workDescription.size() <= 1500 &&
+        data.output is string && data.output.size() <= 1000 &&
+        data.outcome is string && data.outcome.size() <= 1000 &&
+        data.measurableMetrics is string && data.measurableMetrics.size() <= 600 &&
+        data.workflowStep is number && data.workflowStep >= 1 && data.workflowStep <= 5 &&
+        data.status in ['assigned', 'in_progress', 'output_ready', 'outcome_measured', 'reported'] &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrgMasterData(data) {
+      return data.keys().hasAll(['orgId', 'activityTypes', 'otherActivities', 'tasks', 'extraAgents', 'transportFacilities', 'updatedAt']) &&
+        data.keys().hasOnly(['orgId', 'activityTypes', 'otherActivities', 'tasks', 'extraAgents', 'transportFacilities', 'updatedAt']) &&
+        isValidId(data.orgId) &&
+        data.activityTypes is list && data.activityTypes.size() <= 50 &&
+        (data.activityTypes.size() == 0 || data.activityTypes[0] is string) &&
+        data.otherActivities is list && data.otherActivities.size() <= 50 &&
+        (data.otherActivities.size() == 0 || data.otherActivities[0] is string) &&
+        data.tasks is list && data.tasks.size() <= 50 &&
+        (data.tasks.size() == 0 || data.tasks[0] is string) &&
+        data.extraAgents is list && data.extraAgents.size() <= 50 &&
+        (data.extraAgents.size() == 0 || data.extraAgents[0] is string) &&
+        data.transportFacilities is list && data.transportFacilities.size() <= 30 &&
+        (data.transportFacilities.size() == 0 || data.transportFacilities[0] is map) &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Match Blocks
+    // ---------------------------------------------------------
+
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isAdmin();
+      allow list, create, update, delete: if isBootstrappedAdmin();
+    }
+
+    match /organizations/{orgId} {
+      allow get: if isSignedIn() && isValidId(orgId) && (resource == null || isSameOrg(orgId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin() &&
+        isValidId(orgId) &&
+        isValidOrganization(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(orgId) &&
+        isValidOrganization(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isBootstrappedAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'tagline', 'logoUrl', 'coverPhotoUrl', 'coordinatorEmail', 'dailyRate', 'overtimeRate', 'lateGraceMinutes', 'leavePolicy', 'geofences', 'updatedAt'])) ||
+          (isOrgSupervisor(orgId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['dailyRate', 'overtimeRate', 'lateGraceMinutes', 'leavePolicy', 'geofences', 'updatedAt']))
+        );
+      allow delete: if isValidId(orgId) && isAdmin();
+    }
+
+    match /orgCodes/{code} {
+      allow get: if isSignedIn() && isValidId(code);
+      allow list: if isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin() &&
+        isValidId(code) &&
+        isValidOrgCode(incoming()) &&
+        incoming().code == code &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/organizations/$(incoming().orgId));
+      allow update: if isVerified() &&
+        isValidId(code) &&
+        isValidOrgCode(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().orgId == existing().orgId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt && (
+          isBootstrappedAdmin() ||
+          ('coordinatorEmail' in existing() &&
+            existing().coordinatorEmail is string &&
+            existing().coordinatorEmail.lower() == request.auth.token.email.lower() &&
+            incoming().supervisorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['supervisorId']))
+        );
+      allow delete: if isValidId(code) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && ((isSignedIn() && request.auth.uid == userId) || isAdmin() || (resource != null && isSameOrg(existing().orgId)));
+      allow list: if isSignedIn() && (
+        existing().uid == request.auth.uid ||
+        existing().reportingTo == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (orgExists(incoming().orgId) || existsAfter(/databases/$(database)/documents/organizations/$(incoming().orgId))) &&
+        (
+          (isOwner(userId) && (
+            incoming().role == 'staff' ||
+            (incoming().role in ['supervisor', 'admin'] && (
+              isBootstrappedAdmin() ||
+              ('coordinatorEmail' in get(/databases/$(database)/documents/organizations/$(incoming().orgId)).data &&
+                get(/databases/$(database)/documents/organizations/$(incoming().orgId)).data.coordinatorEmail is string &&
+                get(/databases/$(database)/documents/organizations/$(incoming().orgId)).data.coordinatorEmail.lower() == request.auth.token.email.lower())
+            ))
+          )) ||
+          isBootstrappedAdmin() ||
+          (isOrgSupervisor(incoming().orgId) && incoming().role in ['staff', 'supervisor'])
+        );
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().orgId == existing().orgId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (request.auth.uid == userId &&
+            isSameOrg(existing().orgId) &&
+            incoming().role == existing().role &&
+            incoming().reportingTo == existing().reportingTo &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'designation', 'photoUrl', 'shiftLabel', 'sessionVersion', 'updatedAt'])) ||
+          (isOrgSupervisor(existing().orgId) &&
+            incoming().role in ['staff', 'supervisor'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'reportingTo', 'designation', 'photoUrl', 'shiftLabel', 'dailyRate', 'sessionVersion', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && (
+        isAdmin() ||
+        (isOrgSupervisor(existing().orgId) && userId != request.auth.uid && existing().role in ['staff', 'supervisor'])
+      );
+
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (request.auth.uid == userId || isAdmin() || (resource != null && isOrgSupervisor(existing().orgId)));
+        allow list: if false;
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          docId == 'info' &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().updatedAt == request.time &&
+          (isOwner(userId) || isBootstrappedAdmin() || isOrgSupervisor(incoming().orgId)) &&
+          (orgExists(incoming().orgId) || existsAfter(/databases/$(database)/documents/organizations/$(incoming().orgId)));
+        allow update: if isSignedIn() &&
+          isValidId(userId) &&
+          docId == 'info' &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().orgId == existing().orgId &&
+          incoming().updatedAt == request.time &&
+          (request.auth.uid == userId || isOrgSupervisor(existing().orgId) || isAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'address', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && (
+          isAdmin() ||
+          (isOrgSupervisor(existing().orgId) && userId != request.auth.uid)
+        );
+      }
+    }
+
+    match /attendance/{recordId} {
+      allow get: if isValidId(recordId) && (isSameOrg(existing().orgId) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        existing().reportingTo == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(recordId) &&
+        isValidAttendance(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().timestamp == request.time &&
+        (isSameOrg(incoming().orgId) || isBootstrappedAdmin());
+      allow update, delete: if isAdmin();
+    }
+
+    match /locationPings/{pingId} {
+      allow get: if isValidId(pingId) && (isSameOrg(existing().orgId) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        existing().reportingTo == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(pingId) &&
+        isValidLocationPing(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().timestamp == request.time &&
+        (isSameOrg(incoming().orgId) || isBootstrappedAdmin());
+      allow update, delete: if isAdmin();
+    }
+
+    match /activities/{activityId} {
+      allow get: if isValidId(activityId) && (isSameOrg(existing().orgId) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        existing().reportingTo == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(activityId) &&
+        isValidActivity(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().timestamp == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSameOrg(incoming().orgId) || isBootstrappedAdmin());
+      allow update: if isSignedIn() &&
+        isValidId(activityId) &&
+        isValidActivity(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().orgId == existing().orgId &&
+        incoming().reportingTo == existing().reportingTo &&
+        incoming().timestamp == existing().timestamp &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid &&
+            existing().status != 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'progress', 'status', 'photoUrls', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && (isSameOrg(existing().orgId) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().assignedBy == request.auth.uid ||
+        request.auth.uid in existing().assignedTo ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        incoming().assignedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isOrgSupervisor(incoming().orgId) || isBootstrappedAdmin());
+      allow update: if isSignedIn() &&
+        isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        incoming().orgId == existing().orgId &&
+        incoming().assignedBy == existing().assignedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOrgSupervisor(existing().orgId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['assignedTo', 'title', 'description', 'dueDate', 'priority', 'status', 'remarks', 'photoUrls', 'updatedAt'])) ||
+          (request.auth.uid in existing().assignedTo &&
+            existing().status != 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'remarks', 'photoUrls', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+
+      match /comments/{commentId} {
+        allow get: if isValidId(taskId) && isValidId(commentId) &&
+          (isSameOrg(existing().orgId) || isAdmin());
+        allow list: if isSignedIn() && (
+          existing().userId == request.auth.uid ||
+          request.auth.uid in existing().participants ||
+          isBootstrappedAdmin()
+        );
+        allow create: if isSignedIn() &&
+          isValidId(taskId) &&
+          isValidId(commentId) &&
+          isValidComment(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          (isSameOrg(incoming().orgId) || isBootstrappedAdmin()) &&
+          incoming().orgId == get(/databases/$(database)/documents/tasks/$(taskId)).data.orgId;
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    match /leaves/{leaveId} {
+      allow get: if isValidId(leaveId) && (isSameOrg(existing().orgId) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        existing().reportingTo == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(leaveId) &&
+        isValidLeave(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSameOrg(incoming().orgId) || isBootstrappedAdmin());
+      allow update: if isSignedIn() &&
+        isValidId(leaveId) &&
+        isValidLeave(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().orgId == existing().orgId &&
+        incoming().reportingTo == existing().reportingTo &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOrgSupervisor(existing().orgId) &&
+            existing().status == 'pending' &&
+            incoming().status in ['approved', 'rejected'] &&
+            incoming().approvedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'approverRemarks', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+
+      match /comments/{commentId} {
+        allow get: if isValidId(leaveId) && isValidId(commentId) &&
+          (isSameOrg(existing().orgId) || isAdmin());
+        allow list: if isSignedIn() && (
+          existing().userId == request.auth.uid ||
+          request.auth.uid in existing().participants ||
+          isBootstrappedAdmin()
+        );
+        allow create: if isSignedIn() &&
+          isValidId(leaveId) &&
+          isValidId(commentId) &&
+          isValidComment(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          (isSameOrg(incoming().orgId) || isBootstrappedAdmin()) &&
+          incoming().orgId == get(/databases/$(database)/documents/leaves/$(leaveId)).data.orgId;
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    match /leaveBalances/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin() || (resource != null && isOrgSupervisor(existing().orgId)));
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        existing().reportingTo == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidLeaveBalance(incoming()) &&
+        incoming().userId == userId &&
+        incoming().updatedAt == request.time &&
+        (isOwner(userId) || isOrgSupervisor(incoming().orgId) || isAdmin()) &&
+        (orgExists(incoming().orgId) || existsAfter(/databases/$(database)/documents/organizations/$(incoming().orgId)));
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidLeaveBalance(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().orgId == existing().orgId &&
+        incoming().updatedAt == request.time &&
+        (isOrgSupervisor(existing().orgId) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['sick', 'casual', 'earned', 'reportingTo', 'updatedAt']);
+      allow delete: if isValidId(userId) && (
+        isAdmin() ||
+        (isOrgSupervisor(existing().orgId) && userId != request.auth.uid)
+      );
+    }
+
+    match /vehicleLogs/{logId} {
+      allow get: if isValidId(logId) && (isSameOrg(existing().orgId) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        existing().reportingTo == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(logId) &&
+        isValidVehicleLog(incoming()) &&
+        (incoming().userId == request.auth.uid || isOrgSupervisor(incoming().orgId) || isBootstrappedAdmin()) &&
+        incoming().createdAt == request.time &&
+        (isSameOrg(incoming().orgId) || isBootstrappedAdmin());
+      allow update: if isSignedIn() &&
+        isValidId(logId) &&
+        isValidVehicleLog(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().orgId == existing().orgId &&
+        incoming().reportingTo == existing().reportingTo &&
+        incoming().createdAt == existing().createdAt &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) && (
+          isAdmin() ||
+          ((isOrgSupervisor(existing().orgId) || existing().userId == request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'vehicleNo', 'driverName', 'destination', 'startOdo', 'endOdo', 'gpsDistanceKm', 'purpose', 'fuelCost', 'nextServiceOdo', 'maintenanceNotes', 'updatedAt']))
+        );
+      allow delete: if isValidId(logId) && (
+        isAdmin() ||
+        isOrgSupervisor(existing().orgId) ||
+        (existing().userId == request.auth.uid && isSameOrg(existing().orgId))
+      );
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (isSignedIn() && (existing().targetUserId == request.auth.uid || existing().senderId == request.auth.uid) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().targetUserId == request.auth.uid ||
+        existing().senderId == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming()) &&
+        incoming().senderId == request.auth.uid &&
+        incoming().read == false &&
+        incoming().createdAt == request.time &&
+        (isSameOrg(incoming().orgId) || isBootstrappedAdmin());
+      allow update: if isSignedIn() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming()) &&
+        incoming().orgId == existing().orgId &&
+        incoming().targetUserId == existing().targetUserId &&
+        incoming().senderId == existing().senderId &&
+        incoming().createdAt == existing().createdAt &&
+        (existing().targetUserId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isOrgSupervisor(existing().orgId) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().actorId == request.auth.uid ||
+        existing().reportingTo == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().timestamp == request.time &&
+        (
+          isSameOrg(incoming().orgId) ||
+          (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+            getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.orgId == incoming().orgId) ||
+          isBootstrappedAdmin() ||
+          existsAfter(/databases/$(database)/documents/organizations/$(incoming().orgId))
+        );
+      allow update, delete: if false;
+    }
+
+    match /fcmTokens/{userId} {
+      allow get: if (isSignedIn() && request.auth.uid == userId) || isAdmin();
+      allow list: if false;
+      allow create, update: if isSignedIn() &&
+        request.auth.uid == userId &&
+        isValidId(userId) &&
+        isValidFcmToken(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if (isSignedIn() && request.auth.uid == userId) || isAdmin();
+    }
+
+    match /staffInvites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) && (
+        resource == null ||
+        (isVerified() && existing().email.lower() == request.auth.token.email.lower()) ||
+        isOrgSupervisor(existing().orgId) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().reportingTo == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create, update: if isSignedIn() &&
+        isValidId(inviteId) &&
+        isValidStaffInvite(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (isOrgSupervisor(incoming().orgId) || isBootstrappedAdmin());
+      allow delete: if isValidId(inviteId) && (
+        (isVerified() && existing().email.lower() == request.auth.token.email.lower()) ||
+        isOrgSupervisor(existing().orgId) ||
+        isAdmin()
+      );
+    }
+
+    match /travelRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isSameOrg(existing().orgId) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        existing().reportingTo == request.auth.uid ||
+        existing().approverId == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidTravelRequest(incoming()) &&
+        (incoming().userId == request.auth.uid || isOrgSupervisor(incoming().orgId) || isBootstrappedAdmin()) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSameOrg(incoming().orgId) || isBootstrappedAdmin());
+      allow update: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidTravelRequest(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().orgId == existing().orgId &&
+        incoming().reportingTo == existing().reportingTo &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          ((isOrgSupervisor(existing().orgId) || existing().approverId == request.auth.uid) &&
+            existing().status == 'pending' &&
+            incoming().status in ['approved', 'rejected'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approverRemarks', 'isOutstation', 'updatedAt'])) ||
+          ((isOrgSupervisor(existing().orgId) || existing().userId == request.auth.uid) &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isOutstation', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['destinationType', 'destination', 'startDate', 'endDate', 'purpose', 'transportMode', 'approverId', 'approverName', 'isOutstation', 'updatedAt']))
+        );
+      allow delete: if isValidId(requestId) && (
+        isAdmin() ||
+        isOrgSupervisor(existing().orgId) ||
+        (existing().userId == request.auth.uid && existing().status == 'pending')
+      );
+    }
+
+    match /transportBookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (isSameOrg(existing().orgId) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        existing().reportingTo == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(bookingId) &&
+        isValidTransportBooking(incoming()) &&
+        (incoming().userId == request.auth.uid || isOrgSupervisor(incoming().orgId) || isBootstrappedAdmin()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSameOrg(incoming().orgId) || isBootstrappedAdmin());
+      allow update: if isSignedIn() &&
+        isValidId(bookingId) &&
+        isValidTransportBooking(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().orgId == existing().orgId &&
+        incoming().reportingTo == existing().reportingTo &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOrgSupervisor(existing().orgId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['facilityType', 'travelDate', 'route', 'purpose', 'vehicleAssigned', 'driverName', 'driverPhone', 'availabilityStatus', 'bookingStatus', 'notes', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid &&
+            existing().bookingStatus == 'pending' &&
+            incoming().bookingStatus in ['pending', 'cancelled'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['travelDate', 'route', 'purpose', 'bookingStatus', 'notes', 'updatedAt']))
+        );
+      allow delete: if isValidId(bookingId) && (
+        isAdmin() ||
+        isOrgSupervisor(existing().orgId) ||
+        (existing().userId == request.auth.uid && existing().bookingStatus == 'pending')
+      );
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (isSameOrg(existing().orgId) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().reportingTo == request.auth.uid ||
+        existing().createdBy == request.auth.uid ||
+        request.auth.uid in existing().assignedAgentIds ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isOrgSupervisor(incoming().orgId) || isBootstrappedAdmin());
+      allow update: if isSignedIn() &&
+        isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().orgId == existing().orgId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOrgSupervisor(existing().orgId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'description', 'status', 'startDate', 'endDate', 'assignedAgentIds', 'updatedAt']))
+        );
+      allow delete: if isValidId(projectId) && (isAdmin() || isOrgSupervisor(existing().orgId));
+    }
+
+    match /workflowActivities/{workflowId} {
+      allow get: if isValidId(workflowId) && (isSameOrg(existing().orgId) || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().agentId == request.auth.uid ||
+        existing().reportingTo == request.auth.uid ||
+        existing().createdBy == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(workflowId) &&
+        isValidWorkflowActivity(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSameOrg(incoming().orgId) || isBootstrappedAdmin());
+      allow update: if isSignedIn() &&
+        isValidId(workflowId) &&
+        isValidWorkflowActivity(incoming()) &&
+        incoming().orgId == existing().orgId &&
+        incoming().reportingTo == existing().reportingTo &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOrgSupervisor(existing().orgId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['projectId', 'projectName', 'activityType', 'otherActivity', 'taskName', 'activityTitle', 'agentId', 'agentName', 'workDescription', 'output', 'outcome', 'measurableMetrics', 'workflowStep', 'status', 'updatedAt'])) ||
+          ((existing().agentId == request.auth.uid || existing().createdBy == request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['activityType', 'otherActivity', 'taskName', 'activityTitle', 'workDescription', 'output', 'outcome', 'measurableMetrics', 'workflowStep', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(workflowId) && (
+        isAdmin() ||
+        isOrgSupervisor(existing().orgId) ||
+        (existing().createdBy == request.auth.uid && existing().workflowStep == 1)
+      );
+    }
+
+    match /orgMasterData/{orgId} {
+      allow get: if isSignedIn() && isValidId(orgId) && (resource == null || isSameOrg(orgId) || isAdmin());
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidId(orgId) &&
+        isValidOrgMasterData(incoming()) &&
+        incoming().orgId == orgId &&
+        incoming().updatedAt == request.time &&
+        (isOrgSupervisor(orgId) || isBootstrappedAdmin());
+      allow update: if isSignedIn() &&
+        isValidId(orgId) &&
+        isValidOrgMasterData(incoming()) &&
+        incoming().orgId == existing().orgId &&
+        incoming().updatedAt == request.time &&
+        (isOrgSupervisor(orgId) || isBootstrappedAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['activityTypes', 'otherActivities', 'tasks', 'extraAgents', 'transportFacilities', 'updatedAt']);
+      allow delete: if isValidId(orgId) && isAdmin();
+    }
+  }
+}

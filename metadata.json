@@ -1,0 +1,6 @@
+{
+  "name": "KshetraOps",
+  "description": "Multi-tenant offline-first field staff attendance, live geo-fenced tracking, task dispatch, activity photo logging, leave & payment management PWA.",
+  "requestFramePermissions": ["geolocation", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
